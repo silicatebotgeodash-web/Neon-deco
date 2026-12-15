@@ -5,6 +5,7 @@
 #include <algorithm>
 #include <cmath>
 #include <cstdlib>
+#include <functional>
 #include <map>
 #include <random>
 #include <set>
@@ -250,142 +251,62 @@ static int applyDeco(EditorUI* ui, DecoOpts const& o) {
     return 0;
 }
 
-// ---------------------------------------------------------------- UI neon
-static ccColor4F col4f(ccColor3B c, float a = 1.f) { return {c.r / 255.f, c.g / 255.f, c.b / 255.f, a}; }
-
-static void neonRect(CCNode* parent, CCSize sz, ccColor3B col, int z) {
-    auto d = CCDrawNode::create();
-    CCPoint v[4] = {{0, 0}, {sz.width, 0}, {sz.width, sz.height}, {0, sz.height}};
-    d->drawPolygon(v, 4, ccColor4F{0.02f, 0.01f, 0.06f, 0.96f}, 0.f, ccColor4F{0, 0, 0, 0});
-    for (int i = 0; i < 6; i++) {
-        float t = 7.f - i * 1.1f;
-        d->drawPolygon(v, 4, ccColor4F{0, 0, 0, 0}, t, col4f(col, 0.07f + i * 0.05f));
-    }
-    d->drawPolygon(v, 4, ccColor4F{0, 0, 0, 0}, 1.3f, col4f(ccColor3B{255, 255, 255}, 0.9f));
-    parent->addChild(d, z);
-}
-
-struct NeonBtn { CCNode* node = nullptr; CCScale9Sprite* ring = nullptr; CCLabelBMFont* label = nullptr; };
-
-static NeonBtn makeNeonBtn(char const* text, ccColor3B col, CCSize sz, float scale = 0.55f) {
-    CCPoint mid{sz.width / 2, sz.height / 2};
-    auto node = CCNode::create();
-    node->setContentSize(sz);
-    auto ring = CCScale9Sprite::create("square02b_001.png");
-    ring->setContentSize(sz); ring->setColor(col); ring->setPosition(mid);
-    ring->runAction(CCRepeatForever::create(CCSequence::create(
-        CCFadeTo::create(0.9f, 255), CCFadeTo::create(0.9f, 150), nullptr)));
-    node->addChild(ring, 0);
-    auto inner = CCScale9Sprite::create("square02b_001.png");
-    inner->setContentSize(CCSize{sz.width - 5.f, sz.height - 5.f});
-    inner->setColor(ccColor3B{10, 6, 24}); inner->setPosition(mid);
-    node->addChild(inner, 1);
-    auto lbl = CCLabelBMFont::create(text, "bigFont.fnt");
-    lbl->setScale(scale); lbl->setColor(col);
-    lbl->limitLabelWidth(sz.width - 14.f, scale, 0.2f);
-    lbl->setPosition(mid);
-    node->addChild(lbl, 2);
-    return {node, ring, lbl};
-}
-
+// ---------------------------------------------------------------- UI (tombol & popup standar Geode)
 class NeonPopup : public geode::Popup {
 protected:
     EditorUI* m_ui = nullptr;
     DecoOpts m_o;
-    NeonBtn m_dash, m_finger, m_glowB, m_orbB, m_rand;
+    ButtonSprite* m_dashS = nullptr;
+    ButtonSprite* m_fingS = nullptr;
+    ButtonSprite* m_glowS = nullptr;
+    ButtonSprite* m_orbS = nullptr;
+    ButtonSprite* m_randS = nullptr;
     CCLabelBMFont* m_info = nullptr;
 
-    static constexpr ccColor3B CYAN{0, 240, 255};
-    static constexpr ccColor3B GREEN{70, 255, 60};
-    static constexpr ccColor3B PINK{255, 60, 200};
-    static constexpr ccColor3B YELLOW{255, 235, 60};
-    static constexpr ccColor3B DIM{90, 90, 110};
+    ButtonSprite* addBtn(char const* text, CCPoint off, float scale, std::function<void()> cb) {
+        auto spr = ButtonSprite::create(text);
+        spr->setScale(scale);
+        auto item = CCMenuItemExt::createSpriteExtra(spr, [cb](auto) { cb(); });
+        m_buttonMenu->addChildAtPosition(item, Anchor::Center, off);
+        return spr;
+    }
 
     bool init(EditorUI* ui) {
-        if (!Popup::init(330.f, 318.f)) return false;
+        if (!Popup::init(300.f, 250.f)) return false;
         m_ui = ui;
         m_o.seed = std::random_device{}();
-        if (m_bgSprite) m_bgSprite->setVisible(false);
-        if (m_closeBtn) m_closeBtn->setVisible(false);
+        this->setTitle("Neon Deco");
 
-        // semua UI dibuat di root sendiri (tengah layar), tidak bergantung layout internal Popup
-        CCSize sz{330.f, 318.f};
-        auto win = CCDirector::sharedDirector()->getWinSize();
-        auto root = CCNode::create();
-        root->setContentSize(sz);
-        root->setAnchorPoint(CCPoint{0.5f, 0.5f});
-        root->setPosition(CCPoint{win.width / 2, win.height / 2});
-        this->addChild(root, 10);
-
-        neonRect(root, sz, CYAN, -5);
-
-        auto title = CCLabelBMFont::create("NEON DECO", "goldFont.fnt");
-        title->setColor(PINK); title->setScale(0.85f);
-        title->setPosition(CCPoint{sz.width / 2, sz.height - 24.f});
-        root->addChild(title);
-
-        auto menu = CCMenu::create();
-        menu->setPosition(CCPoint{0, 0});
-        menu->setHandlerPriority(-510);
-        root->addChild(menu);
-
-        auto add = [menu](NeonBtn& b, CCPoint pos, auto cb) {
-            auto it = CCMenuItemExt::createSpriteExtra(b.node, [cb](auto) mutable { cb(); });
-            it->setPosition(pos);
-            menu->addChild(it);
-        };
-
-        float mx = sz.width / 2, h = sz.height;
-        m_dash   = makeNeonBtn("DASH", CYAN, CCSize{140, 38});
-        m_finger = makeNeonBtn("FINGERDASH", GREEN, CCSize{140, 38});
-        m_glowB  = makeNeonBtn("GLOW: ON", YELLOW, CCSize{140, 38});
-        m_orbB   = makeNeonBtn("ORB: OFF", DIM, CCSize{140, 38});
-        m_rand   = makeNeonBtn("ACAK", PINK, CCSize{292, 38});
-        auto saveD = makeNeonBtn("SIMPAN DECO", CYAN, CCSize{140, 34}, 0.45f);
-        auto saveO = makeNeonBtn("SIMPAN ORB", YELLOW, CCSize{140, 34}, 0.45f);
-        auto clear = makeNeonBtn("HAPUS", ccColor3B{255, 80, 80}, CCSize{80, 28}, 0.45f);
-        auto pilih = makeNeonBtn("PILIH", GREEN, CCSize{292, 46}, 0.8f);
-        auto closeB = makeNeonBtn("X", PINK, CCSize{30, 30}, 0.6f);
-
-        add(m_dash,   CCPoint{mx - 76, h - 64},  [this] { m_o.style = 0; refresh(); });
-        add(m_finger, CCPoint{mx + 76, h - 64},  [this] { m_o.style = 1; refresh(); });
-        add(m_glowB,  CCPoint{mx - 76, h - 108}, [this] { m_o.glow = !m_o.glow; refresh(); });
-        add(m_orbB,   CCPoint{mx + 76, h - 108}, [this] { m_o.orb = !m_o.orb; refresh(); });
-        add(m_rand,   CCPoint{mx, h - 152}, [this] {
+        m_dashS = addBtn("DASH",       CCPoint{-72.f, 72.f},  0.6f, [this] { m_o.style = 0; refresh(); });
+        m_fingS = addBtn("FINGERDASH", CCPoint{ 72.f, 72.f},  0.6f, [this] { m_o.style = 1; refresh(); });
+        m_glowS = addBtn("GLOW: ON",   CCPoint{-72.f, 32.f},  0.6f, [this] { m_o.glow = !m_o.glow; refresh(); });
+        m_orbS  = addBtn("ORB: OFF",   CCPoint{ 72.f, 32.f},  0.6f, [this] { m_o.orb = !m_o.orb; refresh(); });
+        m_randS = addBtn("ACAK",       CCPoint{  0.f, -6.f},  0.6f, [this] {
             m_o.seed = std::random_device{}();
-            m_rand.label->setString(("ACAK #" + std::to_string(m_o.seed % 1000)).c_str());
-            m_rand.node->runAction(CCSequence::create(CCScaleTo::create(0.07f, 1.08f), CCScaleTo::create(0.07f, 1.f), nullptr));
+            m_randS->setString(("ACAK #" + std::to_string(m_o.seed % 1000)).c_str());
         });
-        add(saveD, CCPoint{mx - 76, h - 198}, [this] { onSave(0); });
-        add(saveO, CCPoint{mx + 76, h - 198}, [this] { onSave(1); });
-        add(clear, CCPoint{mx + 126, 82}, [this] {
+        addBtn("SIMPAN DECO", CCPoint{-72.f, -44.f}, 0.5f, [this] { onSave(0); });
+        addBtn("SIMPAN ORB",  CCPoint{ 72.f, -44.f}, 0.5f, [this] { onSave(1); });
+        addBtn("PILIH",       CCPoint{-40.f, -92.f}, 0.8f, [this] { onPilih(); });
+        addBtn("HAPUS",       CCPoint{ 92.f, -92.f}, 0.5f, [this] {
             saveVariants(m_o.style, 0, {}); saveVariants(m_o.style, 1, {});
             Notification::create("Template style ini dihapus", NotificationIcon::Info)->show();
             refresh();
         });
-        add(pilih, CCPoint{mx, 34}, [this] { onPilih(); });
-        add(closeB, CCPoint{sz.width - 4.f, sz.height - 4.f}, [this] { this->keyBackClicked(); });
 
         m_info = CCLabelBMFont::create("", "chatFont.fnt");
         m_info->setScale(0.7f);
-        m_info->setPosition(CCPoint{mx - 40, 82});
-        root->addChild(m_info);
+        m_mainLayer->addChildAtPosition(m_info, Anchor::Center, CCPoint{0.f, -70.f});
 
         refresh();
         return true;
     }
 
     void refresh() {
-        auto setOn = [](NeonBtn& b, bool on, ccColor3B col) {
-            b.ring->setColor(on ? col : ccColor3B{60, 60, 80});
-            b.label->setColor(on ? col : ccColor3B{120, 120, 140});
-        };
-        setOn(m_dash,   m_o.style == 0, CYAN);
-        setOn(m_finger, m_o.style == 1, GREEN);
-        m_glowB.label->setString(m_o.glow ? "GLOW: ON" : "GLOW: OFF");
-        m_orbB.label->setString(m_o.orb ? "ORB: ON" : "ORB: OFF");
-        setOn(m_glowB, m_o.glow, YELLOW);
-        setOn(m_orbB,  m_o.orb, CYAN);
+        m_dashS->setString(m_o.style == 0 ? "> DASH <" : "DASH");
+        m_fingS->setString(m_o.style == 1 ? "> FINGERDASH <" : "FINGERDASH");
+        m_glowS->setString(m_o.glow ? "GLOW: ON" : "GLOW: OFF");
+        m_orbS->setString(m_o.orb ? "ORB: ON" : "ORB: OFF");
         std::string info = std::string(m_o.style == 0 ? "Dash" : "Fingerdash") + ": "
             + std::to_string(loadVariants(m_o.style, 0).size()) + " deco, "
             + std::to_string(loadVariants(m_o.style, 1).size()) + " orb";
@@ -430,14 +351,16 @@ class $modify(NeonEditorUI, EditorUI) {
     bool init(LevelEditorLayer* lel) {
         if (!EditorUI::init(lel)) return false;
         auto win = CCDirector::sharedDirector()->getWinSize();
-        auto btn = makeNeonBtn("DECO", ccColor3B{255, 60, 200}, CCSize{78, 34}, 0.6f);
         EditorUI* self = this;
-        auto item = CCMenuItemExt::createSpriteExtra(btn.node, [self](auto) {
+        auto spr = ButtonSprite::create("DECO");
+        spr->setScale(0.45f);
+        auto item = CCMenuItemExt::createSpriteExtra(spr, [self](auto) {
             if (auto p = NeonPopup::create(self)) p->show();
         });
         auto menu = CCMenu::create();
         menu->addChild(item);
-        menu->setPosition(CCPoint{win.width - 52.f, win.height - 62.f});
+        // kiri-atas layar, agak ke bawah dari pojok. Ubah angka ini kalau mau pindah.
+        menu->setPosition(CCPoint{34.f, win.height - 110.f});
         menu->setID("neon-deco-menu"_spr);
         this->addChild(menu, 100);
         return true;
