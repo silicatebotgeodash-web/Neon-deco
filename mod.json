@@ -1,0 +1,15 @@
+{
+	"geode": "6.1.0",
+	"gd": {
+		"win": "2.2091",
+		"android": "2.2091",
+		"mac": "2.2091",
+		"ios": "2.2091"
+	},
+	"id": "karim.neon-deco",
+	"name": "Neon Deco",
+	"version": "v1.0.0",
+	"developer": "karim",
+	"description": "Auto deco di editor: gaya Dash & Fingerdash, UI neon. Pilih block, tekan Deco, pilih opsi, deco langsung terpasang di ATAS block.",
+	"tags": ["editor", "enhancement", "interface"]
+}
